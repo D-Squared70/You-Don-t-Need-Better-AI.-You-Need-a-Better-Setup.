@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Context Flywheel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bitter:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600&family=Manrope:wght@400;500;600;700&family=Victor+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#ECEEF1; --dim:#9AA1A9; --faint:#5E646C;
+  --bg:#0B0C0F; --line:rgba(236,238,241,.12); --line2:rgba(236,238,241,.22);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:#070809;overflow:hidden;height:100%}
+
+/* chapter accents */
+.c1{--acc:#E0573F;--soft:rgba(224,87,63,.15);--lineA:rgba(224,87,63,.55)}
+.c2{--acc:#E3B341;--soft:rgba(227,179,65,.14);--lineA:rgba(227,179,65,.55)}
+.c3{--acc:#46C4D6;--soft:rgba(70,196,214,.14);--lineA:rgba(70,196,214,.55)}
+.c4{--acc:#A98BF6;--soft:rgba(169,139,246,.15);--lineA:rgba(169,139,246,.55)}
+.c5{--acc:#3FBE8E;--soft:rgba(63,190,142,.14);--lineA:rgba(63,190,142,.55)}
+.c6{--acc:#ED7FA6;--soft:rgba(237,127,166,.14);--lineA:rgba(237,127,166,.55)}
+.c7{--acc:#5B9DF9;--soft:rgba(91,157,249,.14);--lineA:rgba(91,157,249,.55)}
+.c8{--acc:#E2BD52;--soft:rgba(226,189,82,.14);--lineA:rgba(226,189,82,.55)}
+.c9{--acc:#D8D0BD;--soft:rgba(216,208,189,.13);--lineA:rgba(216,208,189,.5)}
+
+#stage{
+  position:fixed;left:50%;top:50%;height:720px;width:1280px;
+  transform:translate(-50%,-50%);transform-origin:center;
+  background:var(--bg);overflow:hidden;
+}
+/* machined groove texture — concentric arcs from off-canvas */
+#stage::before{
+  content:'';position:absolute;inset:0;pointer-events:none;
+  background:repeating-radial-gradient(circle at 84% 122%, rgba(236,238,241,.024) 0 1.2px, transparent 1.2px 58px);
+}
+#stage::after{
+  content:'';position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(1100px 640px at 50% 26%, rgba(255,255,255,.035), transparent 62%);
+}
+
+/* ---------- chrome ---------- */
+#ctr{position:absolute;top:26px;right:36px;z-index:6;
+  font:500 12px 'Victor Mono',monospace;letter-spacing:.2em;color:var(--faint)}
+#nav{position:absolute;left:32px;top:50%;transform:translateY(-50%);z-index:6;
+  display:flex;flex-direction:column;gap:17px}
+.nv{display:flex;align-items:center;gap:12px;cursor:pointer;-webkit-user-select:none;user-select:none}
+.nv .m{width:14px;height:14px;display:grid;place-items:center;flex:none}
+.nv .m::before{content:'';width:7px;height:7px;border:1.5px solid rgba(236,238,241,.25);border-radius:50%;transition:all .35s}
+.nv.done .m::before{width:6px;height:6px;border:none;background:rgba(236,238,241,.3)}
+.nv.act .m::before{width:11px;height:11px;border:2.5px solid var(--acc);box-shadow:0 0 12px var(--soft2,rgba(255,255,255,.12))}
+.nv .t{font:500 9.5px 'Victor Mono',monospace;letter-spacing:.22em;color:var(--faint);text-transform:uppercase;transition:color .35s;white-space:nowrap}
+.nv.act .t{color:var(--ink)}
+.nv.done .t{color:#7E848C}
+
+/* ---------- slides ---------- */
+.slide{position:absolute;inset:0;padding:54px 72px 44px 200px;
+  display:flex;flex-direction:column;opacity:0;pointer-events:none;
+  transition:opacity .45s ease}
+.slide.on{opacity:1;pointer-events:auto}
+
+.kick{font:500 11px 'Victor Mono',monospace;letter-spacing:.3em;color:var(--dim);
+  text-transform:uppercase;display:flex;align-items:center;gap:11px}
+.kring{width:9px;height:9px;border:2px solid var(--acc);border-radius:50%;
+  box-shadow:0 0 10px var(--soft);flex:none}
+h1{font:600 46px/1.16 'Bitter',serif;color:var(--ink);margin:16px 0 0;letter-spacing:-.012em}
+h1 em{font-style:italic;color:var(--acc)}
+.sub{font:400 13.5px 'Victor Mono',monospace;letter-spacing:.08em;color:var(--dim);margin-top:10px}
+.vis{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;position:relative}
+
+/* reveals */
+.fx{opacity:0;transform:translateY(10px);transition:opacity .5s ease,transform .5s ease}
+.fx.show{opacity:1;transform:none}
+.fxo{opacity:0;transition:opacity .5s ease}
+.fxo.show{opacity:1}
+.fxd{opacity:.16;transition:opacity .5s ease}
+.fxd.show{opacity:1}
+
+/* spotlight / recap */
+.sp{transition:opacity .4s ease}
+[data-mode="cur"] .sp{opacity:.22}
+[data-mode="cur"] .sp.on{opacity:1}
+[data-mode="rec"] .sp{opacity:.13}
+[data-mode="rec"] .sp.done{opacity:.34}
+[data-mode="rec"] .sp.on{opacity:1}
+
+/* ---------- shared pieces ---------- */
+.pp{position:relative;background:rgba(236,238,241,.032);border:1px solid var(--line);
+  border-radius:16px;padding:28px 34px;font-family:'Victor Mono',monospace;color:#C9CFD6}
+.pp .tab{position:absolute;top:-12px;left:24px;background:var(--bg);
+  border:1px solid var(--lineA);color:var(--acc);font:600 10px 'Victor Mono',monospace;
+  letter-spacing:.26em;padding:5px 13px;border-radius:99px;white-space:nowrap}
+.hl{background:var(--soft);color:#fff;border-bottom:2px solid var(--acc);
+  border-radius:4px 4px 0 0;padding:0 5px}
+.pn{color:var(--acc);font-weight:600;margin-right:6px}
+
+.chip{display:inline-flex;align-items:center;gap:8px;font:500 11px 'Victor Mono',monospace;
+  letter-spacing:.14em;color:var(--dim);border:1px solid var(--line);padding:8px 15px;border-radius:99px;white-space:nowrap}
+.chip.acc{color:var(--acc);border-color:var(--lineA);background:var(--soft)}
+.chip.x{color:var(--faint);text-decoration:line-through;text-decoration-color:rgba(236,238,241,.4)}
+
+.card{background:rgba(236,238,241,.03);border:1px solid var(--line);border-radius:14px}
+.punch{font:500 29px 'Bitter',serif;font-style:italic;color:var(--ink);text-align:center}
+.punch em{color:var(--acc);font-style:italic}
+
+.g{stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---------- s3 three inputs ---------- */
+.triset{display:flex;flex-direction:column;gap:22px;width:100%;max-width:950px}
+.tri{display:flex;align-items:center;gap:26px;padding:24px 32px;border:1px solid var(--line);
+  border-radius:16px;background:rgba(236,238,241,.022)}
+.tri .ic{width:34px;height:34px;color:var(--dim);flex:none}
+.tri .w{font:600 31px 'Bitter',serif;color:var(--ink);width:230px;flex:none}
+.tri .tag{margin-left:auto;font:600 12px 'Victor Mono',monospace;letter-spacing:.2em;
+  color:var(--ink);opacity:0;transition:opacity .4s;white-space:nowrap}
+.tri.on .tag{opacity:1}
+.tri.ctx.on{border-color:var(--lineA);background:var(--soft)}
+.tri.ctx.on .w,.tri.ctx.on .tag,.tri.ctx.on .ic{color:var(--acc)}
+
+/* ---------- s4 evidence ---------- */
+.evgrid{display:grid;grid-template-columns:1fr 1fr;gap:18px;width:100%;max-width:980px}
+.ev{display:flex;align-items:center;gap:20px;padding:24px 26px}
+.ev .ic{width:30px;height:30px;color:var(--acc);flex:none}
+.ev p{margin:0;font:500 17px/1.5 'Manrope',sans-serif;color:#D8DCE1}
+.ev p i{color:var(--dim);font-style:italic}
+
+/* ---------- s9 second eyes ---------- */
+.eyes{display:flex;align-items:center;gap:22px;width:100%;max-width:1120px}
+.eyecol{display:flex;flex-direction:column;gap:38px;flex:1}
+.rd{position:relative;padding:24px 24px 20px}
+.rd .tab{position:absolute;top:-10px;left:18px;background:var(--bg);font:600 9.5px 'Victor Mono',monospace;
+  letter-spacing:.22em;color:var(--dim);border:1px solid var(--line2);padding:4px 11px;border-radius:99px;white-space:nowrap}
+.rd p{margin:0;font:italic 500 15.5px/1.55 'Bitter',serif;color:#D8DCE1}
+.arrowg{flex:none;color:var(--dim)}
+.entry{flex:1.25;position:relative;padding:26px 28px}
+.entry .tab{position:absolute;top:-10px;left:18px;background:var(--bg);font:600 9.5px 'Victor Mono',monospace;
+  letter-spacing:.22em;color:var(--acc);border:1px solid var(--lineA);padding:4px 11px;border-radius:99px;white-space:nowrap}
+.entry .lab{font:600 12.5px 'Victor Mono',monospace;letter-spacing:.1em;color:var(--acc);line-height:1.7}
+.entry .why{font:400 14px/1.65 'Manrope',sans-serif;color:var(--dim);margin:12px 0 16px}
+.entry .links{display:flex;gap:10px;flex-wrap:wrap}
+.lk{font:500 10.5px 'Victor Mono',monospace;color:var(--dim);border:1px dashed var(--line2);
+  padding:5px 11px;border-radius:8px;letter-spacing:.06em}
+.labtag{position:absolute;top:-10px;right:18px;font:600 9.5px 'Victor Mono',monospace;letter-spacing:.22em;
+  color:var(--acc);border:1px dashed var(--lineA);padding:4px 11px;border-radius:99px;background:var(--bg)}
+
+/* ---------- s10 ramble/skill ---------- */
+.duo{display:flex;gap:26px;width:100%;max-width:1080px;align-items:stretch}
+.duo .card{flex:1;position:relative;padding:30px 30px 26px;display:flex;flex-direction:column;gap:18px}
+.duo .tab{position:absolute;top:-11px;left:20px;background:var(--bg);font:600 10px 'Victor Mono',monospace;
+  letter-spacing:.24em;color:var(--dim);border:1px solid var(--line2);padding:4px 12px;border-radius:99px;white-space:nowrap}
+.duo .card.accb .tab{color:var(--acc);border-color:var(--lineA)}
+.quote{font:italic 500 16.5px/1.6 'Bitter',serif;color:#D8DCE1;margin:6px 0 0}
+.mquote{font:400 13.5px/1.7 'Victor Mono',monospace;color:#C9CFD6}
+.logorow{display:flex;gap:14px;align-items:center;margin-top:auto}
+.logorow img{height:26px;width:26px;border-radius:7px;object-fit:contain}
+.skillpill{align-self:flex-start;font:600 13.5px 'Victor Mono',monospace;color:var(--acc);
+  background:var(--soft);border:1px solid var(--lineA);padding:9px 16px;border-radius:10px}
+.steps5{display:flex;gap:8px;flex-wrap:wrap}
+.steps5 span{font:500 9.5px 'Victor Mono',monospace;letter-spacing:.16em;color:var(--dim);
+  border:1px solid var(--line);padding:4px 9px;border-radius:99px}
+.dna{align-self:center;color:var(--faint)}
+
+/* ---------- s11 monthly ---------- */
+.grpset{display:flex;gap:26px;align-items:stretch;justify-content:center;margin-bottom:30px}
+.grp{padding:18px 24px 20px;display:flex;flex-direction:column;gap:13px;min-width:230px}
+.grp .gh{font:600 10px 'Victor Mono',monospace;letter-spacing:.26em;color:var(--dim)}
+.wl{display:flex;gap:9px;align-items:center}
+.wl .vs{font:500 12px 'Victor Mono',monospace;color:var(--acc);margin:0 5px}
+.pillw,.pilll{font:600 11.5px 'Victor Mono',monospace;padding:7px 12px;border-radius:9px;letter-spacing:.08em}
+.pillw{color:var(--acc);border:1.5px solid var(--lineA);background:var(--soft)}
+.pilll{color:var(--faint);border:1px solid var(--line)}
+
+/* ---------- s12 corrections ---------- */
+.fixrow{display:flex;gap:24px;align-items:center;width:100%;max-width:1130px}
+.docfix{flex:1;padding:26px 28px;display:flex;flex-direction:column;gap:14px}
+.dl{height:8px;border-radius:4px;background:rgba(236,238,241,.14)}
+.dl.w70{width:70%}.dl.w50{width:50%}
+.struck{font:400 13.5px 'Victor Mono',monospace;color:var(--faint);text-decoration:line-through;text-decoration-color:rgba(236,238,241,.45)}
+.fixed{font:500 13.5px 'Victor Mono',monospace;color:var(--acc)}
+.fixed::before{content:'^ ';font-weight:700}
+.cfile{flex:1;position:relative;padding:26px 26px 22px;display:flex;flex-direction:column;gap:12px}
+.cfile .tab{position:absolute;top:-11px;left:20px;background:var(--bg);font:600 10.5px 'Victor Mono',monospace;
+  letter-spacing:.18em;color:var(--acc);border:1px solid var(--lineA);padding:4px 12px;border-radius:99px}
+.cl{font:400 12px 'Victor Mono',monospace;color:var(--dim);border-bottom:1px solid var(--line);padding-bottom:9px}
+.cl.new{color:var(--acc);border-bottom-color:var(--lineA)}
+
+/* ---------- s13 home base ---------- */
+.proj{width:100%;max-width:1040px;margin:0 auto}
+.projbox{position:relative;border:1px dashed var(--line2);border-radius:16px;padding:30px 26px 22px;
+  display:flex;gap:13px;flex-wrap:wrap;justify-content:center}
+.projbox .tab{position:absolute;top:-11px;left:22px;background:var(--bg);font:600 10px 'Victor Mono',monospace;
+  letter-spacing:.24em;color:var(--dim);padding:4px 12px;border:1px solid var(--line2);border-radius:99px}
+
+/* ---------- s14 desktop ---------- */
+.deskrow{display:flex;gap:28px;width:100%;max-width:1130px;align-items:stretch}
+.tree{flex:.92;padding:26px 30px;font:400 15.5px/2.05 'Victor Mono',monospace;color:#C9CFD6;position:relative}
+.tree .tab{position:absolute;top:-11px;left:20px;background:var(--bg);font:600 10px 'Victor Mono',monospace;
+  letter-spacing:.24em;color:var(--dim);border:1px solid var(--line2);padding:4px 12px;border-radius:99px}
+.tree .dir{color:var(--ink);font-weight:600}
+.tree .note{color:var(--faint);font-size:13px}
+.tree .accf{color:var(--acc);font-weight:600}
+.readtag{font:600 10.5px 'Victor Mono',monospace;letter-spacing:.18em;color:var(--acc);
+  border:1px solid var(--lineA);background:var(--soft);padding:3px 8px;border-radius:99px;margin-left:10px;vertical-align:2px}
+.deskright{flex:1.08;display:flex;flex-direction:column;gap:24px;justify-content:center}
+.spin{font:500 22px 'Bitter',serif;font-style:italic;color:var(--ink);text-align:center}
+.spin em{color:var(--acc);font-style:italic}
+
+/* ---------- s15 cabinet ---------- */
+.cabrow{display:flex;gap:30px;width:100%;max-width:1180px;align-items:center}
+.cabrow svg{flex:1.25;min-width:0}
+.cabright{flex:1;display:flex;flex-direction:column;gap:18px}
+
+/* recap */
+.recap{display:flex;flex-direction:column;gap:26px;width:100%;max-width:960px}
+.rrow{display:flex;align-items:center;gap:22px}
+.rrow .ic{width:29px;height:29px;color:var(--acc);flex:none}
+.rrow p{margin:0;font:500 22px/1.5 'Manrope',sans-serif;color:#D8DCE1}
+.rrow.big{margin-top:14px;justify-content:center}
+.rrow.big p{font:600 29px 'Bitter',serif;font-style:italic;color:var(--ink);text-align:center}
+.rrow.big em{color:var(--acc);font-style:italic}
+
+svg text{font-family:'Victor Mono',monospace}
+.svgink{fill:var(--ink)}
+.svgdim{fill:var(--dim)}
+.svgfaint{fill:var(--faint)}
+.svgacc{fill:var(--acc)}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="ctr">1/17</div>
+  <div id="nav"></div>
+
+  <!-- ============ 1 · TRAP — convergence ============ -->
+  <section class="slide c1" data-ch="0">
+    <div class="kick"><span class="kring"></span>The Trap</div>
+    <h1>Same in. <em>Same out.</em></h1>
+    <div class="vis" style="flex-direction:column;gap:26px">
+      <svg viewBox="0 0 980 392" style="width:min(900px,100%)">
+        <!-- owners -->
+        <g stroke="rgba(236,238,241,.45)" stroke-width="1.7" fill="none">
+          <circle cx="70" cy="56" r="9"/><path d="M55 80 a15 15 0 0 1 30 0"/>
+          <circle cx="70" cy="148" r="9"/><path d="M55 172 a15 15 0 0 1 30 0"/>
+          <circle cx="70" cy="240" r="9"/><path d="M55 264 a15 15 0 0 1 30 0"/>
+          <circle cx="70" cy="332" r="9"/><path d="M55 356 a15 15 0 0 1 30 0"/>
+        </g>
+        <g stroke="rgba(236,238,241,.18)" stroke-width="1.3">
+          <line x1="95" y1="64" x2="180" y2="178"/>
+          <line x1="95" y1="152" x2="180" y2="190"/>
+          <line x1="95" y1="244" x2="180" y2="206"/>
+          <line x1="95" y1="338" x2="180" y2="218"/>
+        </g>
+        <rect x="180" y="170" width="208" height="56" rx="10" fill="rgba(236,238,241,.03)" stroke="rgba(236,238,241,.3)"/>
+        <text x="284" y="202" text-anchor="middle" font-size="10.5" letter-spacing="1.5" class="svgdim">SAME DATA</text>
+        <line x1="388" y1="198" x2="434" y2="198" stroke="rgba(236,238,241,.4)" stroke-width="1.6"/>
+        <path d="M427 192 L438 198 L427 204" fill="none" stroke="rgba(236,238,241,.55)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="492" cy="198" r="44" fill="none" stroke="rgba(236,238,241,.38)" stroke-width="1.5"/>
+        <text x="492" y="203" text-anchor="middle" font-size="11" letter-spacing="2" class="svgink">MODEL</text>
+        <!-- identical answers -->
+        <g class="fxo" data-s="1">
+          <g fill="none" stroke="rgba(236,238,241,.22)" stroke-width="1.3">
+            <path d="M523 169 C 550 130, 552 64, 608 64"/>
+            <path d="M533 185 C 556 172, 562 158, 608 158"/>
+            <path d="M533 215 C 556 228, 562 252, 608 252"/>
+            <path d="M523 231 C 550 270, 552 346, 608 346"/>
+          </g>
+          <g fill="none" stroke="rgba(236,238,241,.5)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M607 58 L616 64 L607 70"/>
+            <path d="M607 152 L616 158 L607 164"/>
+            <path d="M607 246 L616 252 L607 258"/>
+            <path d="M607 340 L616 346 L607 352"/>
+          </g>
+          <text x="763" y="16" text-anchor="middle" font-size="13" letter-spacing="1.5" class="svgdim">FOUR IDENTICAL OUTPUTS</text>
+          <g>
+            <rect x="618" y="28" width="290" height="72" rx="12" fill="rgba(236,238,241,.025)" stroke="rgba(236,238,241,.22)"/>
+            <rect x="640" y="46" width="180" height="7" rx="3.5" fill="rgba(236,238,241,.18)"/>
+            <rect x="640" y="61" width="140" height="7" rx="3.5" fill="rgba(236,238,241,.18)"/>
+            <rect x="640" y="76" width="200" height="7" rx="3.5" fill="rgba(236,238,241,.18)"/>
+            <rect x="618" y="122" width="290" height="72" rx="12" fill="rgba(236,238,241,.025)" stroke="rgba(236,238,241,.22)"/>
+            <rect x="640" y="140" width="180" height="7" rx="3.5" fill="rgba(236,238,241,.18)"/>
+            <rect x="640" y="155" width="140" height="7" rx="3.5" fill="rgba(236,238,241,.18)"/>
+            <rect x="640" y="170" width="200" height="7" rx="3.5" fill="rgba(236,238,241,.18)"/>
+            <rect x="618" y="216" width="290" height="72" rx="12" fill="rgba(236,238,241,.025)" stroke="rgba(236,238,241,.22)"/>
+            <rect x="640" y="234" width="180" height="7" rx="3.5" fill="rgba(236,238,241,.18)"/>
+            <rect x="640" y="249" width="140" height="7" rx="3.5" fill="rgba(236,238,241,.18)"/>
+            <rect x="640" y="264" width="200" height="7" rx="3.5" fill="rgba(236,238,241,.18)"/>
+            <rect x="618" y="310" width="290" height="72" rx="12" fill="rgba(236,238,241,.025)" stroke="rgba(236,238,241,.22)"/>
+            <rect x="640" y="328" width="180" height="7" rx="3.5" fill="rgba(236,238,241,.18)"/>
+            <rect x="640" y="343" width="140" height="7" rx="3.5" fill="rgba(236,238,241,.18)"/>
+            <rect x="640" y="358" width="200" height="7" rx="3.5" fill="rgba(236,238,241,.18)"/>
+          </g>
+        </g>
+      </svg>
+    </div>
+  </section>
+
+  <!-- ============ 3 · EDGE — three inputs ============ -->
+  <section class="slide c2" data-ch="1" data-mode="cur">
+    <div class="kick"><span class="kring"></span>The Edge</div>
+    <h1>Every answer has <em>three inputs.</em></h1>
+    <div class="vis">
+      <div class="triset">
+        <div class="tri sp">
+          <svg class="ic" viewBox="0 0 34 34"><g class="g"><rect x="8" y="8" width="18" height="18" rx="3"/><line x1="13" y1="8" x2="13" y2="3"/><line x1="21" y1="8" x2="21" y2="3"/><line x1="13" y1="31" x2="13" y2="26"/><line x1="21" y1="31" x2="21" y2="26"/><line x1="8" y1="13" x2="3" y2="13"/><line x1="8" y1="21" x2="3" y2="21"/><line x1="31" y1="13" x2="26" y2="13"/><line x1="31" y1="21" x2="26" y2="21"/></g></svg>
+          <div class="w">The model</div>
+          <div class="tag">RENTED BY EVERYONE</div>
+        </div>
+        <div class="tri sp">
+          <svg class="ic" viewBox="0 0 34 34"><g class="g"><path d="M6 10 l7 7 -7 7"/><line x1="17" y1="24" x2="28" y2="24"/></g></svg>
+          <div class="w">The prompt</div>
+          <div class="tag">COPIED WITHIN A WEEK</div>
+        </div>
+        <div class="tri ctx sp">
+          <svg class="ic" viewBox="0 0 34 34"><g class="g"><circle cx="11" cy="17" r="5.5"/><line x1="16.5" y1="17" x2="29" y2="17"/><line x1="24" y1="17" x2="24" y2="22.5"/><line x1="28" y1="17" x2="28" y2="21"/></g></svg>
+          <div class="w">The context</div>
+          <div class="tag">ONLY YOURS</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 4 · EDGE — demonstrated execution ============ -->
+  <section class="slide c2" data-ch="1">
+    <div class="kick"><span class="kring"></span>The Edge</div>
+    <h1>How the work <em>really happens.</em></h1>
+    <div class="sub">DEMONSTRATED EXECUTION</div>
+    <div class="vis" style="flex-direction:column;gap:26px">
+      <div class="evgrid">
+        <div class="ev card">
+          <svg class="ic" viewBox="0 0 30 30"><g class="g"><path d="M5 6 h20 v14 h-12 l-5 5 v-5 h-3 z"/></g></svg>
+          <p>The sentence on a call that turned a “maybe” into a “yes”</p>
+        </div>
+        <div class="ev card">
+          <svg class="ic" viewBox="0 0 30 30"><g class="g"><path d="M4 21 L11 13 L16 17 L26 6"/><path d="M20 6 h6 v6"/></g></svg>
+          <p>Which jobs made money, which lost — and why</p>
+        </div>
+        <div class="ev card">
+          <svg class="ic" viewBox="0 0 30 30"><g class="g"><line x1="5" y1="10" x2="25" y2="10"/><path d="M11 20 l4 -6 4 6"/></g></svg>
+          <p>The fixes you make when a draft is almost right</p>
+        </div>
+        <div class="ev card">
+          <svg class="ic" viewBox="0 0 30 30"><g class="g"><circle cx="15" cy="11" r="6"/><path d="M7 27 a8 8 0 0 1 16 0"/></g></svg>
+          <p>The rules that live only in your head — <i>“no rush jobs in December”</i></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 5 · LOOP — pile ============ -->
+  <section class="slide c3" data-ch="2">
+    <div class="kick"><span class="kring"></span>The Loop</div>
+    <h1>A pile is not <em>an edge.</em></h1>
+    <div class="vis">
+      <svg viewBox="0 0 900 410" style="width:min(840px,100%)">
+        <!-- pages, cascading; sliver hides under page 4 -->
+        <g>
+          <rect x="270" y="58" width="360" height="92" rx="8" fill="#0F1115" stroke="rgba(236,238,241,.2)"/>
+          <rect x="296" y="76" width="270" height="7" rx="3.5" fill="rgba(236,238,241,.13)"/>
+          <rect x="296" y="93" width="210" height="7" rx="3.5" fill="rgba(236,238,241,.13)"/>
+          <circle cx="600" cy="70" r="1.6" fill="rgba(236,238,241,.3)"/>
+          <circle cx="612" cy="80" r="1.2" fill="rgba(236,238,241,.25)"/>
+          <circle cx="588" cy="86" r="1.2" fill="rgba(236,238,241,.2)"/>
+          <rect x="280" y="120" width="360" height="92" rx="8" fill="#0F1115" stroke="rgba(236,238,241,.2)"/>
+          <rect x="306" y="138" width="240" height="7" rx="3.5" fill="rgba(236,238,241,.13)"/>
+          <rect x="306" y="155" width="285" height="7" rx="3.5" fill="rgba(236,238,241,.13)"/>
+        </g>
+        <!-- page 3 with the gold line -->
+        <rect x="268" y="182" width="360" height="92" rx="8" fill="#0F1115" stroke="rgba(236,238,241,.2)"/>
+        <g>
+          <rect x="294" y="200" width="300" height="8" rx="4" fill="var(--acc)" opacity=".95"/>
+          <rect x="294" y="200" width="300" height="8" rx="4" fill="none" stroke="var(--acc)" opacity=".35" stroke-width="5"/>
+        </g>
+        <rect x="294" y="218" width="225" height="7" rx="3.5" fill="rgba(236,238,241,.13)"/>
+        <!-- pages over it -->
+        <rect x="282" y="244" width="360" height="92" rx="8" fill="#0F1115" stroke="rgba(236,238,241,.2)"/>
+        <rect x="308" y="262" width="265" height="7" rx="3.5" fill="rgba(236,238,241,.13)"/>
+        <rect x="308" y="279" width="200" height="7" rx="3.5" fill="rgba(236,238,241,.13)"/>
+        <rect x="274" y="306" width="360" height="92" rx="8" fill="#0F1115" stroke="rgba(236,238,241,.2)"/>
+        <rect x="300" y="324" width="250" height="7" rx="3.5" fill="rgba(236,238,241,.13)"/>
+        <rect x="300" y="341" width="290" height="7" rx="3.5" fill="rgba(236,238,241,.13)"/>
+        <!-- labels -->
+        <text x="60" y="80" font-size="10.5" letter-spacing="1.5" class="svgfaint">TWO YEARS STALE</text>
+        <line x1="184" y1="76" x2="262" y2="76" stroke="rgba(236,238,241,.22)" stroke-width="1.2"/>
+        <g>
+          <text x="668" y="196" font-size="10.5" letter-spacing="1.5" class="svgacc">THE LINE THAT WON</text>
+          <text x="668" y="212" font-size="10.5" letter-spacing="1.5" class="svgacc">YOUR BIGGEST DEAL</text>
+          <line x1="600" y1="204" x2="660" y2="204" stroke="var(--lineA)" stroke-width="1.2"/>
+        </g>
+        <text x="60" y="356" font-size="10.5" letter-spacing="1.5" class="svgfaint">40 PAGES OF NOTHING</text>
+        <line x1="206" y1="352" x2="266" y2="352" stroke="rgba(236,238,241,.22)" stroke-width="1.2"/>
+      </svg>
+    </div>
+  </section>
+
+  <!-- ============ 6 · LOOP — flywheel ============ -->
+  <section class="slide c3" data-ch="2">
+    <div class="kick"><span class="kring"></span>The Loop</div>
+    <h1>The Context <em>Flywheel.</em></h1>
+    <div class="vis">
+      <svg viewBox="0 0 900 560" style="height:100%;max-height:480px;width:auto">
+        <!-- arcs -->
+        <g fill="none" stroke-width="1.8">
+          <g class="fxd" data-s="2">
+            <path d="M502.5 108.3 A170 170 0 0 1 611.7 217.5" stroke="var(--acc)"/>
+            <path d="M613.5 204.6 L611.7 217.5 L602.7 208.1" stroke="var(--acc)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>
+          <g class="fxd" data-s="3">
+            <path d="M611.7 322.5 A170 170 0 0 1 502.5 431.7" stroke="var(--acc)"/>
+            <path d="M515.4 433.5 L502.5 431.7 L511.9 422.7" stroke="var(--acc)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>
+          <g class="fxd" data-s="4">
+            <path d="M397.5 431.7 A170 170 0 0 1 288.3 322.5" stroke="var(--acc)"/>
+            <path d="M286.5 335.4 L288.3 322.5 L297.3 331.9" stroke="var(--acc)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>
+          <g class="fxd" data-s="5">
+            <path d="M288.3 217.5 A170 170 0 0 1 397.5 108.3" stroke="var(--acc)"/>
+            <path d="M384.6 106.5 L397.5 108.3 L388.1 117.3" stroke="var(--acc)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>
+        </g>
+        <!-- nodes -->
+        <g class="fxd" data-s="1">
+          <circle cx="450" cy="100" r="44" fill="#0E1014" stroke="var(--acc)" stroke-width="2"/>
+          <g class="g" color="#ECEEF1" style="color:#ECEEF1"><g stroke="#ECEEF1" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="443" y="78" width="14" height="24" rx="7"/>
+            <path d="M437 94 a13 13 0 0 0 26 0"/>
+            <line x1="450" y1="107" x2="450" y2="115"/><line x1="443" y1="115" x2="457" y2="115"/>
+          </g></g>
+          <text x="450" y="34" text-anchor="middle" font-size="12.5" font-weight="600" letter-spacing="2.5" class="svgink">01 — RECORD</text>
+        </g>
+        <g class="fxd" data-s="2">
+          <circle cx="620" cy="270" r="44" fill="#0E1014" stroke="var(--acc)" stroke-width="2"/>
+          <g stroke="#ECEEF1" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="606" y="250" width="28" height="38" rx="4"/>
+            <line x1="613" y1="260" x2="627" y2="260"/><line x1="613" y1="268" x2="627" y2="268"/>
+            <path d="M613 277 l4 4 l8 -9"/>
+          </g>
+          <text x="678" y="275" font-size="12.5" font-weight="600" letter-spacing="2.5" class="svgink">02 — OUTCOMES</text>
+        </g>
+        <g class="fxd" data-s="3">
+          <circle cx="450" cy="440" r="44" fill="#0E1014" stroke="var(--acc)" stroke-width="2"/>
+          <g stroke="#ECEEF1" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="436" y1="432" x2="464" y2="432"/>
+            <path d="M443 452 l7 -10 l7 10"/>
+          </g>
+          <text x="450" y="528" text-anchor="middle" font-size="12.5" font-weight="600" letter-spacing="2.5" class="svgink">03 — CORRECTIONS</text>
+        </g>
+        <g class="fxd" data-s="4">
+          <circle cx="280" cy="270" r="44" fill="#0E1014" stroke="var(--acc)" stroke-width="2"/>
+          <g stroke="#ECEEF1" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M262 256 h13 l6 6 h23 v22 a4 4 0 0 1 -4 4 h-34 a4 4 0 0 1 -4 -4 z"/>
+          </g>
+          <text x="222" y="275" text-anchor="end" font-size="12.5" font-weight="600" letter-spacing="2.5" class="svgink">04 — HOME BASE</text>
+        </g>
+        <!-- center -->
+        <text x="450" y="262" text-anchor="middle" font-size="10.5" letter-spacing="3" class="svgdim">EVERY TURN</text>
+        <g class="fxo" data-s="5">
+          <text x="450" y="292" text-anchor="middle" font-size="21" font-style="italic" font-family="Bitter,serif" class="svgink">a little smarter.</text>
+        </g>
+      </svg>
+    </div>
+  </section>
+
+  <!-- ============ 7 · RECORD ============ -->
+  <section class="slide c4" data-ch="3">
+    <div class="kick"><span class="kring"></span>Step 1 · Record</div>
+    <h1>Your best thinking happens <em>out loud.</em></h1>
+    <div class="vis">
+      <svg viewBox="0 0 940 300" style="width:min(880px,100%)">
+        <!-- mic -->
+        <g stroke="rgba(236,238,241,.55)" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="62" y="64" width="32" height="58" rx="16"/>
+          <path d="M50 106 a28 28 0 0 0 56 0"/>
+          <line x1="78" y1="134" x2="78" y2="156"/><line x1="60" y1="156" x2="96" y2="156"/>
+        </g>
+        <!-- recording toggle: on by default -->
+        <g>
+          <circle cx="66" cy="216" r="5" fill="var(--acc)"/>
+          <text x="80" y="220" font-size="9.5" letter-spacing="2" class="svgacc">REC</text>
+          <rect x="124" y="203" width="48" height="26" rx="13" fill="var(--soft)" stroke="var(--lineA)" stroke-width="1.5"/>
+          <circle cx="159" cy="216" r="8.5" fill="var(--acc)"/>
+          <text x="124" y="250" font-size="9" letter-spacing="1.8" class="svgdim">ON BY DEFAULT</text>
+        </g>
+        <!-- caught path -->
+        <g>
+          <g fill="var(--acc)">
+            <rect x="140" y="98" width="5" height="24" rx="2.5"/>
+            <rect x="158" y="92" width="5" height="36" rx="2.5"/>
+            <rect x="176" y="102" width="5" height="16" rx="2.5"/>
+            <rect x="194" y="94" width="5" height="32" rx="2.5"/>
+            <rect x="212" y="100" width="5" height="20" rx="2.5"/>
+            <rect x="230" y="96" width="5" height="28" rx="2.5"/>
+          </g>
+          <line x1="252" y1="110" x2="320" y2="110" stroke="var(--acc)" stroke-width="1.8"/>
+          <path d="M312 104 L324 110 L312 116" fill="none" stroke="var(--acc)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <!-- transcript doc -->
+          <rect x="344" y="52" width="216" height="120" rx="12" fill="rgba(236,238,241,.03)" stroke="var(--lineA)" stroke-width="1.5"/>
+          <text x="356" y="42" font-size="10" letter-spacing="1.8" class="svgacc">THE EXACT WORDS, KEPT</text>
+          <rect x="366" y="76" width="120" height="7" rx="3.5" fill="var(--acc)" opacity=".9"/>
+          <rect x="366" y="94" width="160" height="6" rx="3" fill="rgba(236,238,241,.16)"/>
+          <rect x="366" y="110" width="140" height="6" rx="3" fill="rgba(236,238,241,.16)"/>
+          <rect x="366" y="126" width="165" height="6" rx="3" fill="rgba(236,238,241,.16)"/>
+          <rect x="366" y="142" width="110" height="6" rx="3" fill="rgba(236,238,241,.16)"/>
+          <line x1="560" y1="112" x2="630" y2="112" stroke="var(--acc)" stroke-width="1.8"/>
+          <path d="M622 106 L634 112 L622 118" fill="none" stroke="var(--acc)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <!-- folder -->
+          <g stroke="rgba(236,238,241,.55)" fill="rgba(236,238,241,.03)" stroke-width="1.8" stroke-linejoin="round">
+            <path d="M654 76 h40 l10 10 h84 v62 a6 6 0 0 1 -6 6 h-128 a6 6 0 0 1 -6 -6 z"/>
+          </g>
+          <text x="722" y="124" text-anchor="middle" font-size="12" letter-spacing="1.2" class="svgink">/transcripts</text>
+          <text x="722" y="168" text-anchor="middle" font-size="9.5" letter-spacing="2" class="svgdim">ONE FOLDER</text>
+        </g>
+      </svg>
+    </div>
+  </section>
+
+  <!-- ============ 8 · OUTCOMES — debrief prompt ============ -->
+  <section class="slide c5" data-ch="4">
+    <div class="kick"><span class="kring"></span>Step 2 · Outcomes</div>
+    <h1>Debrief every deal, <em>while it's fresh.</em></h1>
+    <div class="vis" style="flex-direction:column;gap:24px">
+      <div class="pp" style="max-width:1080px;width:100%;font-size:16.5px;line-height:1.85">
+        <span class="tab">PROMPT</span>
+        <p style="margin:0 0 14px">We just lost the Henderson proposal. Here's my read: they went with a cheaper bid, and I don't think we ever showed why we cost more. Now:</p>
+        <p style="margin:0 0 8px"><span class="pn">1</span>Read the call transcripts and the proposal for this deal.</p>
+        <p style="margin:0 0 8px"><span class="pn">2</span>Give me <span class="hl">your own conclusion</span> about why we lost — especially anything I missed.</p>
+        <p style="margin:0 0 8px"><span class="pn">3</span>Ask me whether <span class="hl">I agree or disagree</span>.</p>
+        <p style="margin:0"><span class="pn">4</span>Once we've agreed, save the final entry to the outcomes file. Start it with <span class="hl">one line that describes the deal</span> — the kind of client, the kind of work, and the rough size. Then why we lost/won, in 2 sentences, with links to the proposal and the transcripts.</p>
+      </div>
+      <div class="fx" data-s="1" style="display:flex;justify-content:center">
+        <span class="chip" style="border-style:dashed;color:var(--acc);border-color:var(--lineA)">SAVE AS A SKILL / INSTRUCTIONS</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 9 · OUTCOMES — second eyes ============ -->
+  <section class="slide c5" data-ch="4">
+    <div class="kick"><span class="kring"></span>Step 2 · Outcomes</div>
+    <h1>A second set of eyes on <em>every deal.</em></h1>
+    <div class="vis">
+      <div class="eyes">
+        <div class="eyecol">
+          <div class="rd card">
+            <span class="tab">YOUR READ</span>
+            <p>“They went cheaper. We never showed why we cost more.”</p>
+          </div>
+          <div class="rd card fx" data-s="1">
+            <span class="tab">ITS READ — FROM THE TRANSCRIPTS</span>
+            <p>“Timeline came up twice on the second call — and never got a straight answer.”</p>
+          </div>
+        </div>
+        <svg class="arrowg fx" data-s="2" width="58" height="60" viewBox="0 0 58 60"><g class="g" stroke-width="2"><path d="M4 12 C 16 12 20 30 28 30"/><path d="M4 48 C 16 48 20 30 28 30"/><line x1="28" y1="30" x2="46" y2="30"/><path d="M39 24 L48 30 L39 36"/></g></svg>
+        <div class="entry card fx" data-s="2">
+          <span class="tab">SAVED — AFTER YOU AGREE</span>
+          <span class="labtag">THE LABEL</span>
+          <div class="lab">MID-SIZE LOGISTICS CO · FULL SITE REBUILD · VS TWO CHEAPER BIDS</div>
+          <div class="why">Lost on a premium we never justified — and timeline doubts we left unanswered.</div>
+          <div class="links">
+            <span class="lk">proposal.pdf</span><span class="lk">call-1.txt</span><span class="lk">call-2.txt</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ OUTCOMES — monthly ============ -->
+  <section class="slide c5" data-ch="4">
+    <div class="kick"><span class="kring"></span>Step 2 · Outcomes</div>
+    <h1>Mine it <em>once a month.</em></h1>
+    <div class="vis" style="flex-direction:column;justify-content:center">
+      <div class="pp" style="max-width:980px;width:100%;font-size:18.5px;line-height:1.85">
+        <span class="tab">PROMPT — MONTHLY</span>
+        <p style="margin:0">Group the similar deals from the last month and <span class="hl">compare the winners to the losers</span> inside each group. What do the winners do that the losers don't? Suggest improvements to how we write/deliver proposals.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 12 · CORRECTIONS ============ -->
+  <section class="slide c6" data-ch="5">
+    <div class="kick"><span class="kring"></span>Step 3 · Corrections</div>
+    <h1>Every fix is <em>a standard.</em></h1>
+    <div class="vis" style="flex-direction:column;gap:26px;justify-content:flex-start;align-items:flex-start;padding-top:16px">
+      <div class="fixrow" style="max-width:980px">
+        <div class="docfix card">
+          <div class="dl"></div>
+          <div class="struck">Pricing breakdown on page six.</div>
+          <div class="fixed">Pricing always goes on page one.</div>
+          <div class="dl w70"></div>
+          <div class="dl w50"></div>
+        </div>
+        <svg class="arrowg" width="44" height="24" viewBox="0 0 44 24"><g class="g" stroke-width="2"><line x1="2" y1="12" x2="36" y2="12"/><path d="M29 5 L39 12 L29 19"/></g></svg>
+        <div class="cfile card">
+          <span class="tab">corrections.md</span>
+          <div class="cl">Never open with “I hope this finds you well.”</div>
+          <div class="cl">Quotes are valid 30 days — say so.</div>
+          <div class="cl">Name the client's deadline in line one.</div>
+          <div class="cl new">Pricing always goes on page one.</div>
+        </div>
+      </div>
+      <div class="pp fx" data-s="1" style="max-width:920px;width:100%;font-size:17px;line-height:1.8">
+        <span class="tab">INSTRUCTIONS</span>
+        <p style="margin:0">When I explicitly correct your work in our conversation, <span class="hl">add that correction to the corrections file yourself</span> — but only if it's meaningful, and only if it's not already on the list.</p>
+      </div>
+      <div class="spin fx" data-s="1" style="width:100%;max-width:920px;text-align:center">The flywheel spins <em>itself.</em></div>
+    </div>
+  </section>
+
+  <!-- ============ 13 · HOME BASE — browser ============ -->
+  <section class="slide c7" data-ch="6">
+    <div class="kick"><span class="kring"></span>Step 4 · Home Base</div>
+    <h1>Give it <em>a home base.</em></h1>
+    <div class="sub" style="display:flex;align-items:center;gap:10px">A FOLDER ON YOUR COMPUTER — CLAUDE COWORK
+      <img src="logos/cowork.png" alt="" style="height:20px;border-radius:5px"> · CODEX
+      <img src="logos/codex.png" alt="" style="height:20px;border-radius:5px">
+    </div>
+    <div class="vis">
+      <div class="tree card" style="font-size:17px;min-width:600px">
+        <span class="tab">THE FOLDER</span>
+        <div><span class="dir">proposals/</span></div>
+        <div>├ <span class="accf">claude.md</span> <span class="note">or</span> <span class="accf">agents.md</span><span class="readtag">READ EVERY TIME</span></div>
+        <div>├ examples/ <span class="note">— the winners</span></div>
+        <div>├ transcripts/ <span class="note">— every call</span></div>
+        <div>├ outcomes.md</div>
+        <div>└ corrections.md</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 15 · HOME BASE — cabinet ============ -->
+  <section class="slide c7" data-ch="6">
+    <div class="kick"><span class="kring"></span>Step 4 · Home Base</div>
+    <h1>Wire it in <em>once.</em></h1>
+    <div class="vis">
+      <div class="pp" style="max-width:1080px;width:100%;font-size:16px;line-height:1.8">
+        <span class="tab">claude.md / agents.md — READ EVERY TIME</span>
+        <p style="margin:0 0 12px"><span class="pn">1</span>When drafting anything new, look at the <span class="hl">winning examples first</span>. That's what good looks like.</p>
+        <p style="margin:0 0 12px"><span class="pn">2</span>Before drafting a new proposal, scan the outcomes list and find the two or three past deals <span class="hl">most like this one</span> — same kind of client, same kind of work, similar size. Use what won there. If you need the full story of those deals, open their proposals and transcripts.</p>
+        <p style="margin:0 0 12px"><span class="pn">3</span>Read the corrections list and follow it.</p>
+        <p style="margin:0"><span class="pn">4</span><span class="hl">Never read the transcripts folder by default.</span> Only open a transcript when it's tied to the work in front of you — the client you're drafting for, or a deal we're reviewing. At most, open the <span class="hl">three past deals closest</span> to this one. Use the outcomes list to find the right files.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 16 · WHY NOW ============ -->
+  <section class="slide c8" data-ch="7">
+    <div class="kick"><span class="kring"></span>Why Now</div>
+    <h1>Every release <em>widens the gap.</em></h1>
+    <div class="vis" style="flex-direction:column;gap:18px">
+      <svg viewBox="0 0 920 400" style="width:min(880px,100%)">
+        <!-- axis -->
+        <line x1="70" y1="360" x2="870" y2="360" stroke="rgba(236,238,241,.25)" stroke-width="1.3"/>
+        <g stroke="rgba(236,238,241,.3)" stroke-width="1.3">
+          <line x1="170" y1="360" x2="170" y2="350"/>
+          <line x1="370" y1="360" x2="370" y2="350"/>
+          <line x1="570" y1="360" x2="570" y2="350"/>
+          <line x1="770" y1="360" x2="770" y2="350"/>
+        </g>
+        <g font-size="9.5" letter-spacing="1.5" class="svgfaint" text-anchor="middle">
+          <text x="170" y="382">NEW MODEL</text>
+          <text x="370" y="382">NEW MODEL</text>
+          <text x="570" y="382">NEW MODEL</text>
+          <text x="770" y="382">NEW MODEL</text>
+        </g>
+        <!-- gap fill -->
+        <g>
+          <path d="M70 318 C 350 308, 660 224, 870 66 L870 240 C 620 270, 320 297, 70 318 Z"
+                fill="var(--acc)" opacity=".08"/>
+        </g>
+        <!-- everyone's curve -->
+        <path d="M70 318 C 320 297, 620 270, 870 240"
+          fill="none" stroke="rgba(236,238,241,.35)" stroke-width="2"/>
+        <text x="862" y="270" text-anchor="end" font-size="10" letter-spacing="1.5" class="svgfaint">SAME MODEL ALONE</text>
+        <!-- flywheel curve -->
+        <g>
+          <path d="M70 318 C 350 308, 660 224, 870 66"
+            fill="none" stroke="var(--acc)" stroke-width="2.6"/>
+          <circle cx="870" cy="66" r="4" fill="var(--acc)"/>
+          <text x="856" y="46" text-anchor="end" font-size="10" letter-spacing="1.5" class="svgacc">MODEL × YOUR FLYWHEEL</text>
+        </g>
+      </svg>
+    </div>
+  </section>
+
+  <!-- ============ 17 · RECAP ============ -->
+  <section class="slide c9" data-ch="8" data-mode="rec">
+    <div class="kick"><span class="kring"></span>Recap</div>
+    <h1>The whole <em>machine.</em></h1>
+    <div class="vis">
+      <div class="recap">
+        <div class="rrow sp">
+          <svg class="ic" viewBox="0 0 24 24"><g class="g"><circle cx="8" cy="12" r="4"/><line x1="12" y1="12" x2="21" y2="12"/><line x1="17.5" y1="12" x2="17.5" y2="16"/><line x1="20.5" y1="12" x2="20.5" y2="15"/></g></svg>
+          <p>Your context is the edge.</p>
+        </div>
+        <div class="rrow sp">
+          <svg class="ic" viewBox="0 0 24 24"><g class="g"><circle cx="12" cy="4.5" r="2.2"/><circle cx="19.5" cy="12" r="2.2"/><circle cx="12" cy="19.5" r="2.2"/><circle cx="4.5" cy="12" r="2.2"/></g></svg>
+          <p>Record → outcomes → corrections → home base.</p>
+        </div>
+        <div class="rrow sp">
+          <svg class="ic" viewBox="0 0 24 24"><g class="g"><line x1="5" y1="7" x2="19" y2="7"/><line x1="5" y1="12" x2="19" y2="12"/><line x1="5" y1="17" x2="13" y2="17"/></g></svg>
+          <p>Three lines of instructions make the AI read your lists every time.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+const ACC=['#E0573F','#E3B341','#46C4D6','#A98BF6','#3FBE8E','#ED7FA6','#5B9DF9','#E2BD52','#D8D0BD'];
+const SOFT=['rgba(224,87,63,.35)','rgba(227,179,65,.35)','rgba(70,196,214,.35)','rgba(169,139,246,.35)','rgba(63,190,142,.35)','rgba(237,127,166,.35)','rgba(91,157,249,.35)','rgba(226,189,82,.35)','rgba(216,208,189,.35)'];
+const CH=[
+  {t:'Trap',s:0},{t:'Edge',s:1},{t:'Loop',s:3},{t:'Record',s:5},
+  {t:'Outcomes',s:6},{t:'Corrections',s:9},{t:'Home Base',s:10},
+  {t:'Why Now',s:12},{t:'Recap',s:13}
+];
+const stage=document.getElementById('stage');
+const slides=[...document.querySelectorAll('.slide')];
+const navEl=document.getElementById('nav');
+const ctr=document.getElementById('ctr');
+let cur=0, step=0, selfHash=false;
+
+CH.forEach((c,i)=>{
+  const d=document.createElement('div');d.className='nv';
+  d.innerHTML='<span class="m"></span><span class="t">'+c.t+'</span>';
+  d.addEventListener('click',()=>show(c.s,minStep(slides[c.s])));
+  navEl.appendChild(d);
+});
+const navItems=[...navEl.children];
+
+function mode(s){return s.dataset.mode||'add'}
+function minStep(s){return mode(s)==='cur'?1:0}
+function maxStep(s){
+  const m=mode(s);
+  if(m==='cur'||m==='rec') return s.querySelectorAll('.sp').length;
+  const f=[...s.querySelectorAll('.fx,.fxo,.fxd')];
+  return f.length?Math.max(...f.map(e=>+e.dataset.s||0)):0;
+}
+function chOf(i){return +slides[i].dataset.ch}
+function apply(){
+  const s=slides[cur], m=mode(s);
+  if(m==='cur'||m==='rec'){
+    [...s.querySelectorAll('.sp')].forEach((el,ix)=>{
+      el.classList.toggle('on',ix+1===step);
+      el.classList.toggle('done',m==='rec'&&ix+1<step);
+    });
+  }
+  [...s.querySelectorAll('.fx,.fxo,.fxd')].forEach(el=>el.classList.toggle('show',(+el.dataset.s||0)<=step));
+}
+function writeHash(){
+  const h='#s'+(cur+1)+(step>minStep(slides[cur])?'.'+step:'');
+  if(location.hash!==h){selfHash=true;location.hash=h;}
+}
+function show(i,st){
+  cur=Math.max(0,Math.min(slides.length-1,i));
+  const s=slides[cur];
+  step=Math.max(minStep(s),Math.min(maxStep(s),st==null?minStep(s):st));
+  slides.forEach((sl,ix)=>sl.classList.toggle('on',ix===cur));
+  const ch=chOf(cur);
+  navItems.forEach((nv,ix)=>{
+    nv.classList.toggle('act',ix===ch);
+    nv.classList.toggle('done',ix<ch);
+  });
+  navEl.style.setProperty('--acc',ACC[ch]);
+  navEl.style.setProperty('--soft2',SOFT[ch]);
+  ctr.textContent=(cur+1)+'/'+slides.length;
+  apply();
+  writeHash();
+}
+addEventListener('keydown',e=>{
+  if(e.key==='ArrowRight'){
+    e.preventDefault();
+    if(step<maxStep(slides[cur])){step++;apply();writeHash();}
+    else if(cur<slides.length-1) show(cur+1,minStep(slides[cur+1]));
+  }else if(e.key==='ArrowLeft'){
+    e.preventDefault();
+    if(step>minStep(slides[cur])){step--;apply();writeHash();}
+    else if(cur>0) show(cur-1,maxStep(slides[cur-1]));
+  }
+});
+addEventListener('hashchange',()=>{
+  if(selfHash){selfHash=false;return;}
+  const m=location.hash.match(/^#s(\d+)(?:\.(\d+))?$/);
+  if(m) show(+m[1]-1, m[2]!=null?+m[2]:null);
+});
+function fit(){
+  const vw=innerWidth,vh=innerHeight;
+  const W=Math.min(1640,Math.max(1200,720*vw/vh));
+  const S=Math.min(vw/W,vh/720);
+  stage.style.width=W+'px';
+  stage.style.transform='translate(-50%,-50%) scale('+S+')';
+}
+addEventListener('resize',fit);
+fit();
+const m0=location.hash.match(/^#s(\d+)(?:\.(\d+))?$/);
+if(m0) show(+m0[1]-1, m0[2]!=null?+m0[2]:null); else show(0,0);
+</script>
+</body>
+</html>
